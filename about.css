@@ -1,0 +1,57 @@
+html, body {
+    padding: 0;
+    margin: 0;
+    height: 100%;
+    width: 100%;
+    background-color: grey;
+  }
+h1{
+  color: white;
+  text-align: center;
+  font-size: 25px;
+}
+#card-container {
+  background-color: white;
+  width: 75%;
+  margin:0 auto;
+
+}
+header{
+  text-align: center;
+  padding: 50px
+}
+  img {
+    width: 400px;
+    height: auto;
+    display: block;
+    margin: 20px auto;
+    border-radius: 10px;
+}
+footer{
+
+}
+hr {
+    border: none;
+    height: 2px;
+    background-color: grey;
+    width: 80%;
+    margin: 20px auto;
+}
+
+.navbar ul {
+    list-style-type: none;
+    margin: 0;
+    width: fit-content;
+    padding: 10px 30px;
+    font-size: 15px;
+}
+
+.navbar a{
+  text-decoration:none;
+  display: block;
+  text-align: right;
+  color:white;
+}
+.navbar a:hover{
+  background-color: grey;
+}

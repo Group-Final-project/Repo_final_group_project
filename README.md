@@ -1,1 +1,1 @@
-# Repo_final_group_project
+This a project that allow you to see bus routes along with population and poverty census tracks. it allows the user to look how accessible people that are in poverty to a bus stop or a form of transportation. we also include population to look at potential bus stop in the area. 
