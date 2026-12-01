@@ -54,3 +54,8 @@ body {
     min-height: 400px;
     width: 100%;
 }
+
+.copyright{
+  text-align: center;
+  font-size:10px;
+}
