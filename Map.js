@@ -73,11 +73,16 @@ require([
         } catch (err) {
           console.error("Error fetching poverty rate:", err);
         }
-
+        //added the bus stop and railstop data to show on clicked tract
+        var tract = feature.graphic.geometry;
+        var busCount = await BusStop.queryFeatureCount({ geometry: tract, where: "STOP_TYPE <> 'Rail Station'"});
+        var railCount = await RailStop.queryFeatureCount({ geometry: tract, where: "STOP_TYPE = 'Rail Station'"});
         return `
           <div style="font-size: 13px; line-height: 1.6;">
             <strong>Total Population:</strong> ${pop}<br/>
-            <strong>Poverty Rate:</strong> ${povertyRate}
+            <strong>Poverty Rate:</strong> ${povertyRate}<br/>
+            <strong>Bus Stops:</strong> ${busCount}<br/>
+            <strong>Rail Stations:</strong> ${railCount}
           </div>
         `;
       }
