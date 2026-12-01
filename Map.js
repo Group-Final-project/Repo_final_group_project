@@ -32,13 +32,11 @@ require([
     visible: false
   });
 
-  // 1. GraphicsLayer with uniform opacity so overlapping buffers blend cleanly
   var BufferLayer = new GraphicsLayer({
     title: "Bus Stop Buffer (0.5 mi)",
     opacity: 0.35
   });
 
-  // Bus stops of Austin metro area
   var BusStop = new FeatureLayer({
     url: "https://services8.arcgis.com/xvsG9Sjv8JeqcA3P/arcgis/rest/services/Capital_Metro_Shapefiles___JANUARY_2025/FeatureServer/0",
     title: "Bus stops",
@@ -54,7 +52,6 @@ require([
     }
   });
 
-  // Metro rail stops
   var RailStop = new FeatureLayer({
     url: "https://services8.arcgis.com/xvsG9Sjv8JeqcA3P/arcgis/rest/services/Capital_Metro_Shapefiles___JANUARY_2025/FeatureServer/0",
     title: "Rail Stations",
@@ -72,7 +69,6 @@ require([
 
   map.addMany([ CensusTract, Poverty, BufferLayer, BusStop, RailStop ]);
 
-  // 2. Cache arrays of buffer Graphics for 0.25 mi and 0.5 mi
   var bufferCache = {
     "0.25": [],
     "0.5": []
@@ -80,9 +76,9 @@ require([
 
   var bufferSymbol = {
     type: "simple-fill",
-    color:,
+    color: "orange",
     outline: {
-      color:,
+      color: "darkorange",
       width: 0.5
     }
   };
@@ -96,7 +92,6 @@ require([
     BufferLayer.title = "Bus Stop Buffer (" + distanceStr + " mi)";
   }
 
-  // 3. Build the floating slider UI in the bottom-left corner
   var sliderPanel = document.createElement("div");
   sliderPanel.className = "esri-widget";
   sliderPanel.style.padding = "12px 16px";
@@ -128,7 +123,6 @@ require([
     updateBufferDisplay(val);
   });
 
-  // 4. Query all bus stops and compute non-unioned buffers
   async function generateBusBuffers() {
     try {
       await BusStop.load();
