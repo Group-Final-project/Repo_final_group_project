@@ -128,7 +128,7 @@ require([
     updateBufferDisplay(val);
   });
 
-  // 4. Query all bus stops and compute non-unioned buffers (fast & reliable)
+  // 4. Query all bus stops and compute non-unioned buffers
   async function generateBusBuffers() {
     try {
       await BusStop.load();
