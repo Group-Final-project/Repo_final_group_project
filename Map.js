@@ -32,9 +32,10 @@ require([
     visible: false
   });
 
-  // 1. GraphicsLayer for the 0.5-mile buffer zones
+  // 1. GraphicsLayer with uniform opacity so overlapping buffers blend cleanly
   var BufferLayer = new GraphicsLayer({
-    title: "Bus Stop Buffer (0.5 mi)"
+    title: "Bus Stop Buffer (0.5 mi)",
+    opacity: 0.35
   });
 
   // Bus stops of Austin metro area
@@ -69,33 +70,29 @@ require([
     }
   });
 
-  // Add BufferLayer underneath BusStop and RailStop so points remain visible on top
   map.addMany([ CensusTract, Poverty, BufferLayer, BusStop, RailStop ]);
 
-  // 2. Cache for pre-calculated buffers (0.25 mi and 0.5 mi)
+  // 2. Cache arrays of buffer Graphics for 0.25 mi and 0.5 mi
   var bufferCache = {
-    "0.25": null,
-    "0.5": null
+    "0.25": [],
+    "0.5": []
   };
 
   var bufferSymbol = {
     type: "simple-fill",
-    color: [255, 140, 0, 0.25],
+    color:,
     outline: {
-      color: [204, 85, 0, 0.85],
-      width: 1.5
+      color:,
+      width: 0.5
     }
   };
 
   function updateBufferDisplay(distanceStr) {
-    var geom = bufferCache[distanceStr];
-    if (!geom) return;
+    var graphics = bufferCache[distanceStr];
+    if (!graphics || graphics.length === 0) return;
 
     BufferLayer.removeAll();
-    BufferLayer.add(new Graphic({
-      geometry: geom,
-      symbol: bufferSymbol
-    }));
+    BufferLayer.addMany(graphics);
     BufferLayer.title = "Bus Stop Buffer (" + distanceStr + " mi)";
   }
 
@@ -131,7 +128,7 @@ require([
     updateBufferDisplay(val);
   });
 
-  // 4. Query all bus stops (bypassing the 2,000-record server cap) and compute buffers
+  // 4. Query all bus stops and compute non-unioned buffers (fast & reliable)
   async function generateBusBuffers() {
     try {
       await BusStop.load();
@@ -144,7 +141,7 @@ require([
         var query = BusStop.createQuery();
         query.where = "STOP_TYPE <> 'Rail Station'";
         query.returnGeometry = true;
-        query.outFields = [];
+        query.outFields = ["FID"];
         query.start = start;
         query.num = pageSize;
 
@@ -162,8 +159,16 @@ require([
         }
       }
 
-      bufferCache["0.25"] = geometryEngine.geodesicBuffer(allGeometries, 0.25, "miles", true);
-      bufferCache["0.5"] = geometryEngine.geodesicBuffer(allGeometries, 0.5, "miles", true);
+      var polys025 = geometryEngine.geodesicBuffer(allGeometries, 0.25, "miles", false);
+      var polys05 = geometryEngine.geodesicBuffer(allGeometries, 0.5, "miles", false);
+
+      bufferCache["0.25"] = polys025.map(function(poly) {
+        return new Graphic({ geometry: poly, symbol: bufferSymbol });
+      });
+
+      bufferCache["0.5"] = polys05.map(function(poly) {
+        return new Graphic({ geometry: poly, symbol: bufferSymbol });
+      });
 
       sliderInput.disabled = false;
       valueLabel.textContent = "0.5 miles";
