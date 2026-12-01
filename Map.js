@@ -19,17 +19,69 @@ require([
     zoom: 10
   });
 
-  var CensusTract = new FeatureLayer({
-    url: "https://services1.arcgis.com/M68M8H7oABBFs1Pf/arcgis/rest/services/Austin_Census_Tract/FeatureServer/0",
-    opacity: 0.5,
-    title: "Population"
-  });
-
   var Poverty = new FeatureLayer({
     url: "https://services1.arcgis.com/M68M8H7oABBFs1Pf/arcgis/rest/services/Austin_Census_Tract/FeatureServer/1",
     opacity: 0.5,
     title: "Poverty",
-    visible: false
+    visible: false,
+    outFields: ["geoid", "Geographic_Area_Name", "Estimate__Percent_below_poverty_level__UNRELATED_INDIVIDUALS_FOR"],
+    popupTemplate: {
+      title: "{Geographic_Area_Name}",
+      content: [
+        {
+          type: "fields",
+          fieldInfos: [
+            {
+              fieldName: "Estimate__Percent_below_poverty_level__UNRELATED_INDIVIDUALS_FOR",
+              label: "Poverty Rate (%)",
+              format: { digitSeparator: true, places: 1 }
+            }
+          ]
+        }
+      ]
+    }
+  });
+
+  var CensusTract = new FeatureLayer({
+    url: "https://services1.arcgis.com/M68M8H7oABBFs1Pf/arcgis/rest/services/Austin_Census_Tract/FeatureServer/0",
+    opacity: 0.5,
+    title: "Population",
+    outFields: ["geoid", "Geographic_Area_Name", "Estimate__Total__Total_population"],
+    popupTemplate: {
+      title: "{Geographic_Area_Name}",
+      content: async function(feature) {
+        var attrs = feature.graphic.attributes;
+        var pop = attrs.Estimate__Total__Total_population != null
+          ? attrs.Estimate__Total__Total_population.toLocaleString()
+          : "N/A";
+
+        // Look up the matching tract in the Poverty layer by geoid
+        var povertyRate = "N/A";
+        try {
+          var povQuery = Poverty.createQuery();
+          povQuery.where = "geoid = '" + attrs.geoid + "'";
+          povQuery.outFields = ["Estimate__Percent_below_poverty_level__UNRELATED_INDIVIDUALS_FOR"];
+          povQuery.returnGeometry = false;
+
+          var povResult = await Poverty.queryFeatures(povQuery);
+          if (povResult.features.length > 0) {
+            var rate = povResult.features[0].attributes.Estimate__Percent_below_poverty_level__UNRELATED_INDIVIDUALS_FOR;
+            if (rate != null) {
+              povertyRate = rate.toFixed(1) + "%";
+            }
+          }
+        } catch (err) {
+          console.error("Error fetching poverty rate:", err);
+        }
+
+        return `
+          <div style="font-size: 13px; line-height: 1.6;">
+            <strong>Total Population:</strong> ${pop}<br/>
+            <strong>Poverty Rate:</strong> ${povertyRate}
+          </div>
+        `;
+      }
+    }
   });
 
   var BufferLayer = new GraphicsLayer({
