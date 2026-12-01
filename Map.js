@@ -6,6 +6,7 @@ require([
   "esri/Graphic",
   "esri/geometry/geometryEngine",
   "esri/widgets/LayerList"
+
 ], function(Map, MapView, FeatureLayer, GraphicsLayer, Graphic, geometryEngine, Layerlist) {
 
   var map = new Map({
@@ -55,7 +56,6 @@ require([
           ? attrs.Estimate__Total__Total_population.toLocaleString()
           : "N/A";
 
-        // Look up the matching tract in the Poverty layer by geoid
         var povertyRate = "N/A";
         try {
           var povQuery = Poverty.createQuery();
@@ -73,7 +73,6 @@ require([
         } catch (err) {
           console.error("Error fetching poverty rate:", err);
         }
-        //added the bus stop and railstop data to show on clicked tract
         var tract = feature.graphic.geometry;
         var busCount = await BusStop.queryFeatureCount({ geometry: tract, where: "STOP_TYPE <> 'Rail Station'"});
         var railCount = await RailStop.queryFeatureCount({ geometry: tract, where: "STOP_TYPE = 'Rail Station'"});
@@ -93,6 +92,10 @@ require([
     title: "Bus Stop Buffer (0.5 mi)",
     opacity: 0.35
   });
+
+  var QueryResultLayer = new GraphicsLayer({
+  title: "Spatial Query Results"
+});
 
   var BusStop = new FeatureLayer({
     url: "https://services8.arcgis.com/xvsG9Sjv8JeqcA3P/arcgis/rest/services/Capital_Metro_Shapefiles___JANUARY_2025/FeatureServer/0",
@@ -124,7 +127,285 @@ require([
     }
   });
 
-  map.addMany([ CensusTract, Poverty, BufferLayer, BusStop, RailStop ]);
+  map.addMany([
+  CensusTract,
+  Poverty,
+  BufferLayer,
+  QueryResultLayer,
+  BusStop,
+  RailStop
+]);
+
+  var queryPanel = document.createElement("div");
+
+  queryPanel.className = "esri-widget";
+  queryPanel.style.padding = "5px";
+  queryPanel.style.width = "250px";
+  queryPanel.style.backgroundColor = "white";
+
+  queryPanel.innerHTML = `
+    <h3 style="margin-top:0;">Census Tract Analysis</h3>
+
+    <label>Search by:</label>
+    <select id="queryType" style="width:100%; margin:5px 0 10px;">
+      <option value="population">Population</option>
+      <option value="poverty">Poverty Rate (%)</option>
+    </select>
+
+    <label>Condition:</label>
+    <select id="queryOperator" style="width:100%; margin:5px 0 10px;">
+      <option value=">">Greater than</option>
+      <option value="<">Less than</option>
+      <option value=">=">Greater than or equal to</option>
+      <option value="<=">Less than or equal to</option>
+      <option value="=">Equal to</option>
+    </select>
+
+    <label>Enter value:</label>
+    <input id="queryValue" type="number" min="0"
+      placeholder="Enter a number"
+      style="width:95%; margin:5px 0 10px;">
+
+    <button id="runQuery" style="width:100%; padding:7px;">
+      Run Spatial Query
+    </button>
+
+    <button id="clearQuery"
+      style="width:100%; padding:7px; margin-top:5px;">
+      Clear Results
+    </button>
+
+    <div id="queryResults"
+     style="
+       margin-top:8px;
+       font-size:11px;
+       max-height:180px;
+       overflow-y:auto;
+       border-top:1px solid #ddd;
+       padding-top:5px;
+     ">
+  Enter a value to begin.
+</div>
+  `;
+
+  view.ui.add(queryPanel, "top-left");
+
+
+  var queryType = queryPanel.querySelector("#queryType");
+  var queryOperator = queryPanel.querySelector("#queryOperator");
+  var queryValue = queryPanel.querySelector("#queryValue");
+  var queryResults = queryPanel.querySelector("#queryResults");
+
+queryResults.style.maxHeight = "180px";
+queryResults.style.overflowY = "auto";
+
+  var runButton = queryPanel.querySelector("#runQuery");
+  var clearButton = queryPanel.querySelector("#clearQuery");
+
+
+  clearButton.addEventListener("click", function() {
+
+    QueryResultLayer.removeAll();
+
+    queryResults.innerHTML = "Results cleared.";
+
+  });
+
+
+  runButton.addEventListener("click", async function() {
+
+    var type = queryType.value;
+    var operator = queryOperator.value;
+    var value = Number(queryValue.value);
+
+    if (queryValue.value.trim() === "" ||
+        !Number.isFinite(value) || value < 0) {
+
+      queryResults.innerHTML = "Please enter a valid number.";
+      return;
+    }
+
+    QueryResultLayer.removeAll();
+
+    queryResults.innerHTML = "Running spatial query...";
+
+    try {
+
+      var selectedTracts = [];
+
+      if (type === "population") {
+
+        var popQuery = CensusTract.createQuery();
+
+        popQuery.where =
+          "Estimate__Total__Total_population " +
+          operator + " " + value;
+
+        popQuery.outFields = [
+          "geoid",
+          "Geographic_Area_Name",
+          "Estimate__Total__Total_population"
+        ];
+
+        popQuery.returnGeometry = true;
+
+        var popResults = await CensusTract.queryFeatures(popQuery);
+
+        selectedTracts = popResults.features;
+
+      }
+
+      else if (type === "poverty") {
+
+        var povQuery = Poverty.createQuery();
+
+        povQuery.where =
+          "Estimate__Percent_below_poverty_level__UNRELATED_INDIVIDUALS_FOR " +
+          operator + " " + value;
+
+        povQuery.outFields = ["geoid"];
+
+        povQuery.returnGeometry = false;
+
+        var povResults = await Poverty.queryFeatures(povQuery);
+
+        var tractIDs = povResults.features.map(function(feature) {
+
+          return "'" +
+            String(feature.attributes.geoid).replace(/'/g, "''") +
+            "'";
+
+        });
+
+        if (tractIDs.length > 0) {
+
+          var tractQuery = CensusTract.createQuery();
+
+          tractQuery.where = "geoid IN (" + tractIDs.join(",") + ")";
+
+          tractQuery.outFields = [
+            "geoid",
+            "Geographic_Area_Name",
+            "Estimate__Total__Total_population"
+          ];
+
+          tractQuery.returnGeometry = true;
+
+          var tractResults = await CensusTract.queryFeatures(tractQuery);
+
+          selectedTracts = tractResults.features;
+
+        }
+
+      }
+
+
+      if (selectedTracts.length === 0) {
+
+        queryResults.innerHTML = "No matching census tracts found.";
+        return;
+
+      }
+
+
+      var results = await Promise.all(
+
+        selectedTracts.map(async function(tract) {
+
+          var busCount = await BusStop.queryFeatureCount({
+
+            geometry: tract.geometry,
+
+            spatialRelationship: "intersects",
+
+            where: "STOP_TYPE <> 'Rail Station'"
+
+          });
+          var highlight = new Graphic({
+
+            geometry: tract.geometry,
+
+            symbol: {
+              type: "simple-fill",
+              color: [255, 215, 0, 0.25],
+
+              outline: {
+                color: "red",
+                width: 2
+              }
+            }
+
+          });
+
+          QueryResultLayer.add(highlight);
+
+          return {
+
+            name: tract.attributes.Geographic_Area_Name,
+
+            population:
+              tract.attributes.Estimate__Total__Total_population,
+
+            busStops: busCount
+
+          };
+
+        })
+
+      );
+
+      var totalBusStops = results.reduce(function(total, item) {
+
+        return total + item.busStops;
+
+      }, 0);
+
+      queryResults.innerHTML = `
+
+        <strong>Matching Census Tracts:</strong>
+        ${results.length}
+
+        <br>
+
+        <strong>Total Bus Stops:</strong>
+        ${totalBusStops}
+
+        <hr>
+
+        ${results.map(function(item) {
+
+          return `
+
+            <div style="margin-bottom:10px;">
+
+              <strong>${item.name}</strong><br>
+
+              Population:
+              ${Number(item.population).toLocaleString()}<br>
+
+              Bus Stops:
+              ${item.busStops}
+
+            </div>
+
+          `;
+
+        }).join("")}
+
+      `;
+
+    }
+
+    catch(error) {
+
+      console.error("Spatial Query Error:", error);
+
+      queryResults.innerHTML =
+        "Error running query. Check the browser console.";
+
+    }
+
+  });
 
   var bufferCache = {
     "0.25": [],
@@ -169,7 +450,7 @@ require([
     </div>
   `;
 
-  view.ui.add(sliderPanel, "bottom-left");
+  view.ui.add(sliderPanel, "bottom-right");
 
   var sliderInput = sliderPanel.querySelector("#bufferSlider");
   var valueLabel = sliderPanel.querySelector("#bufferValueLabel");
